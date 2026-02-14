@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Remote Notes Pro</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
+<style>
+#toast-container {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: white;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  transform: translateX(200%);
+  transition: transform 0.3s ease, opacity 0.3s ease;
+  opacity: 0;
+  display: flex;
+  align-items: center;
+}
+.toast.show {
+  transform: translateX(0);
+  opacity: 1;
+}
+.toast.info { background: #3b82f6; }
+.toast.success { background: #10b981; }
+.toast.error { background: #ef4444; }
+.custom-scrollbar::-webkit-scrollbar { width: 6px; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; border-radius: 10px; }
+</style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 min-h-screen flex flex-col items-center p-4">
+
+<main class="w-full max-w-5xl h-screen flex flex-col gap-4 py-4">
+<header class="flex items-center justify-between px-1">
+  <div class="flex items-center gap-3">
+    <div class="h-9 w-9 rounded-lg bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+      <span class="material-icons text-white text-base">edit_note</span>
+    </div>
+    <div>
+      <h1 class="text-lg font-bold tracking-tight text-slate-900 dark:text-white leading-none">Remote Notes</h1>
+      <p class="text-[10px] text-slate-500 uppercase tracking-widest mt-1">Cloud Sync Active</p>
+    </div>
+  </div>
+  <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-600 dark:text-blue-400 text-xs font-medium">
+    <span class="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+    Live Server Ready
+  </div>
+</header>
+
+<div class="flex-[2] min-h-[300px] w-full relative">
+  <div class="absolute inset-0 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden flex flex-col">
+    <div class="h-10 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 px-4 flex items-center justify-between text-slate-400">
+      <div class="flex items-center gap-2">
+        <span id="currentFileName" class="text-xs font-mono text-blue-500">New File</span>
+        <input id="fileLabel" class="bg-transparent border-none text-xs font-mono text-slate-500 focus:ring-0 p-0 w-32" placeholder="(Add Label...)" type="text"/>
+      </div>
+      <span id="lineColIndicator" class="text-xs font-mono opacity-70">Ln 1, Col 1</span>
+    </div>
+    <textarea id="noteContent" class="w-full flex-grow p-6 bg-transparent border-none resize-none focus:ring-0 text-slate-700 dark:text-slate-200 text-base leading-relaxed placeholder-slate-500 font-mono custom-scrollbar" placeholder="Start typing your note content here..." spellcheck="false"></textarea>
+  </div>
+</div>
+
+<section class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
+  <div class="flex flex-col lg:flex-row gap-4 items-center justify-between">
+    <div class="flex flex-col sm:flex-row w-full lg:w-auto gap-3 items-stretch">
+      <div class="relative w-full sm:w-64">
+        <input id="linkID" class="block w-full pl-3 pr-10 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg focus:ring-blue-500 focus:border-blue-500 dark:text-white" placeholder="Link ID..." type="text"/>
+        <button onclick="clearInput()" class="absolute right-2 top-2 text-slate-400 hover:text-red-500"><span class="material-icons text-sm">cancel</span></button>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="loadLink()" class="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-medium rounded-lg transition-colors border border-slate-200 dark:border-slate-700">
+          <span class="material-icons text-sm">download</span> Load
+        </button>
+        <button onclick="openRaw()" class="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-blue-500 hover:text-white text-sm font-medium rounded-lg transition-colors border border-slate-200 dark:border-slate-700">
+          <span class="material-icons text-sm">open_in_new</span> Raw
+        </button>
+      </div>
+    </div>
+    <div class="flex flex-wrap gap-2 w-full lg:w-auto">
+      <button onclick="createNew()" class="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg transition-all shadow-lg shadow-blue-500/20">
+        <span class="material-icons text-sm">add_link</span> Create
+      </button>
+      <button onclick="saveChanges()" class="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg transition-all shadow-lg shadow-emerald-500/20">
+        <span class="material-icons text-sm">save</span> Update
+      </button>
+      <button onclick="deleteCurrent()" class="flex-1 lg:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-red-600/10 hover:bg-red-600 text-red-600 hover:text-white text-sm font-medium rounded-lg transition-all border border-red-600/20">
+        <span class="material-icons text-sm">delete_forever</span> Delete
+      </button>
+    </div>
+  </div>
+</section>
+
+<section class="flex-1 min-h-[200px] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+  <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="material-symbols-outlined text-slate-400 text-[20px]">history</span>
+      <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300">Quick Access History</h2>
+    </div>
+  </div>
+  <div class="flex-grow overflow-y-auto p-2 custom-scrollbar">
+    <ul id="historyList" class="space-y-1"></ul>
+  </div>
+</section>
+
+<footer class="text-center text-[10px] text-slate-500 pt-2 pb-1">
+<p>Stable Build v1.5.0 • File Labeling Support</p>
+</footer>
+</main>
+
+<div id="toast-container"></div>
+
+<script>
+const API_BASE = "https://autumn-base-f34e.alkshwly7.workers.dev";
+localforage.config({ name: "RemoteNotes" });
+
+function showToast(message, type = "info") {
+  const container = document.getElementById("toast-container");
+  const toast = document.createElement("div");
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `<span class="mr-2 material-icons text-sm">${type === 'success' ? 'check_circle' : type === 'error' ? 'error' : 'info'}</span><span>${message}</span>`;
+  container.appendChild(toast);
+  setTimeout(() => toast.classList.add("show"), 10);
+  setTimeout(() => {
+    toast.classList.remove("show");
+    setTimeout(() => { if (container.contains(toast)) container.removeChild(toast); }, 300);
+  }, 3500);
+}
+
+function updateLineCol() {
+  const textarea = document.getElementById("noteContent");
+  const textBefore = textarea.value.substring(0, textarea.selectionStart);
+  const lines = textBefore.split("\n");
+  document.getElementById("lineColIndicator").textContent = `Ln ${lines.length}, Col ${lines[lines.length - 1].length + 1}`;
+}
+
+function clearInput() {
+  document.getElementById("linkID").value = "";
+}
+
+function openRaw() {
+  const id = document.getElementById("linkID").value.trim();
+  if (!id) return showToast("أدخل ID أولاً", "error");
+  window.open(`${API_BASE}/raw/${id}`, '_blank');
+}
+
+async function createNew() {
+  const content = document.getElementById("noteContent").value;
+  const label = document.getElementById("fileLabel").value.trim();
+  if (!content.trim()) return showToast("المحرر فارغ!", "error");
+
+  try {
+    const res = await fetch(API_BASE, {
+      method: "POST",
+      body: content,
+      headers: { "Content-Type": "text/plain" }
+    });
+    if (!res.ok) throw new Error("Server Error");
+    const path = await res.text();
+    const id = path.split('/').pop();
+    
+    document.getElementById("linkID").value = id;
+    document.getElementById("noteContent").value = ""; 
+    document.getElementById("currentFileName").textContent = `Active ID: ${id}`;
+    
+    showToast("تم الإنشاء ومسح المحرر!", "success");
+    await saveToHistory(id, label);
+    document.getElementById("fileLabel").value = "";
+    updateLineCol();
+  } catch (err) {
+    showToast("فشل الإنشاء", "error");
+  }
+}
+
+async function loadLink() {
+  const id = document.getElementById("linkID").value.trim();
+  if (!id) return showToast("أدخل ID", "error");
+  
+  try {
+    const res = await fetch(`${API_BASE}/raw/${id}`);
+    if (!res.ok) throw new Error("Not Found");
+    const text = await res.text();
+    document.getElementById("noteContent").value = text;
+    document.getElementById("currentFileName").textContent = `Editing: ${id}`;
+    
+    const history = await localforage.getItem("history") || [];
+    const item = history.find(i => i.id === id);
+    document.getElementById("fileLabel").value = item ? (item.label || "") : "";
+
+    await saveToHistory(id, document.getElementById("fileLabel").value);
+    showToast("تم التحميل", "success");
+    updateLineCol();
+  } catch (err) {
+    showToast("الملف غير موجود", "error");
+  }
+}
+
+async function saveChanges() {
+  const id = document.getElementById("linkID").value.trim();
+  const content = document.getElementById("noteContent").value;
+  const label = document.getElementById("fileLabel").value.trim();
+  if (!id) return showToast("لا يوجد ID للتعديل", "error");
+
+  try {
+    const res = await fetch(`${API_BASE}/raw/${id}`, {
+      method: "PUT",
+      body: content,
+      headers: { "Content-Type": "text/plain" }
+    });
+    if (!res.ok) throw new Error("Update Failed");
+    showToast("تم حفظ التعديلات!", "success");
+    await saveToHistory(id, label);
+  } catch (err) {
+    showToast("فشل الحفظ", "error");
+  }
+}
+
+async function deleteCurrent() {
+  const id = document.getElementById("linkID").value.trim();
+  if (!id) return showToast("حدد ملفاً لحذفه", "error");
+  
+  if (!confirm("هل أنت متأكد من حذف هذا الملف نهائياً؟")) return;
+
+  try {
+    await fetch(`${API_BASE}/raw/${id}`, {
+      method: "PUT",
+      body: "",
+      headers: { "Content-Type": "text/plain" }
+    });
+    
+    let list = await localforage.getItem("history") || [];
+    list = list.filter(i => i.id !== id);
+    await localforage.setItem("history", list);
+    
+    document.getElementById("linkID").value = "";
+    document.getElementById("noteContent").value = "";
+    document.getElementById("fileLabel").value = "";
+    document.getElementById("currentFileName").textContent = "New File";
+    
+    refreshHistory();
+    showToast("تم الحذف بنجاح", "success");
+  } catch (err) {
+    showToast("فشل الحذف", "error");
+  }
+}
+
+async function saveToHistory(id, label = "") {
+  let list = await localforage.getItem("history") || [];
+  list = list.filter(i => i.id !== id);
+  list.unshift({ id, label, time: Date.now() });
+  if (list.length > 20) list.pop();
+  await localforage.setItem("history", list);
+  refreshHistory();
+}
+
+async function refreshHistory() {
+  const list = await localforage.getItem("history") || [];
+  const ul = document.getElementById("historyList");
+  ul.innerHTML = list.map(item => `
+    <li class="group flex items-center justify-between p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-all border border-transparent hover:border-slate-200 dark:hover:border-slate-700">
+      <div class="flex items-center gap-3 cursor-pointer overflow-hidden" onclick="document.getElementById('linkID').value='${item.id}';loadLink();">
+        <span class="material-symbols-outlined text-blue-500">article</span>
+        <div class="flex flex-col overflow-hidden">
+          <span class="text-sm font-medium truncate">${item.label || item.id}</span>
+          <span class="text-[9px] text-slate-500">${item.label ? item.id + ' • ' : ''}${new Date(item.time).toLocaleString()}</span>
+        </div>
+      </div>
+      <div class="flex gap-1">
+        <button onclick="window.open('${API_BASE}/raw/${item.id}', '_blank')" class="p-1.5 text-slate-400 hover:text-blue-500" title="Open Raw"><span class="material-icons text-sm">open_in_new</span></button>
+        <button onclick="navigator.clipboard.writeText('${item.id}');showToast('تم نسخ الـ ID','success');" class="p-1.5 text-slate-400 hover:text-emerald-500" title="Copy ID"><span class="material-icons text-sm">content_copy</span></button>
+      </div>
+    </li>
+  `).join("");
+}
+
+document.getElementById("noteContent").addEventListener("input", updateLineCol);
+document.getElementById("noteContent").addEventListener("click", updateLineCol);
+document.getElementById("noteContent").addEventListener("keyup", updateLineCol);
+
+refreshHistory();
+</script>
+</body>
+</html>
